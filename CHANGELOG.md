@@ -44,6 +44,14 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`DialFoldersTree.virtualized` / `treeOptions.virtualized`** — opt-in
+  windowing for large folder trees: only the rows in view (plus an overscan,
+  10 by default, set with `{ overscan }`) are rendered, so clicking, expanding
+  and scrolling stay fast with thousands of open folders. Off by default; a
+  host that does not set it renders exactly as before. In this mode a folder
+  loading its children shows that on its own row only, and Tab still reaches
+  the tree when its tabbable row is scrolled away. New exported type:
+  `DialFoldersTreeVirtualizationOptions`.
 - **Skeleton loading in the grid, the folders tree and the file info popup** —
   while data loads, the grid covers its rows with the kit's skeleton
   (`loadingAppearance={GridLoadingAppearance.Skeleton}`), the folders tree shows
@@ -209,6 +217,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **`DialFoldersTree` — hover circle on a hidden caret** — an empty, loaded
   folder hides its caret, but hovering where it was still drew the round hover
   tint. The tint is now drawn only while the caret is visible.
+- **Folders tree — fewer re-renders** — no visible change. A host that controls
+  `expandedPaths` no longer pays one extra render of the tree and of the whole
+  `DialFileManager` per expand or collapse; `DialFileManager` no longer rebuilds
+  the tree on every render while `treeOptions` holds the same values; and the
+  tree's default `loadingPaths` / `loadedPaths` / `sharedByMePaths` keep their
+  identity, so its rows are not recomputed on every render.
 
 ### Changed
 
