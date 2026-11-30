@@ -98,6 +98,12 @@ The grid, the folders tree and the file info popup show skeletons while they loa
 - **Folders tree** — the tree's loading signal is `treeOptions.loading`. It is independent of `filesLoading` and `searchInProgress` and defaults to `false`, so set it while the tree's first level loads: without it there is no tree skeleton on first load. Use `treeOptions.loadingPaths` for individual expanded folders; `treeOptions.loadingLabel` sets the announcement. Grid reloads do not show a tree skeleton, including when a loaded root is empty.
 - **File info popup** — the promise returned by `onGetInfo` drives the skeleton while it is pending; `fileMetadataPopupOptions.loading` overrides it and `fileMetadataPopupOptions.loadingLabel` sets the announcement. A rejection ends the loading state, so handle errors inside `onGetInfo`.
 
+### Large folder trees
+
+By default the folders tree renders every expanded row, so its renders slow down as more folders are open. Set `treeOptions.virtualized` (or `virtualized` on `DialFoldersTree`) to render only the rows in view: `true` keeps 10 extra rows on each side, `{ overscan }` sets that number. It is off by default, and nothing changes for a host that does not set it.
+
+In this mode the rows form one flat list of 32 px rows, 4 px apart, in the tree's own scroll container. A folder loading its children shows that on its own row, without placeholder rows under it. The first-load skeleton of the top level renders as usual, and rows are windowed once it is gone. Keyboard navigation scrolls the target row into view, and Tab still reaches the tree when its tabbable row is scrolled away.
+
 ### Copy and Move destination
 
 By default Copy and Move open a built-in `FolderDestinationPanel` over the file manager's own folders: it lists the loaded folders, offers folder creation through `onCreateFolder`, disables the folder a Move starts from and, for a moved folder, itself and its subfolders, and runs the same conflict resolution and `onCopyFiles` / `onMoveToFiles` flow when the user confirms. Its text comes from `destinationPanelOptions` (`copyTitle`, `moveTitle`, `copyLabel`, `moveLabel`, `rootLabel`, `getSourceItemsLabel`, `disabledPathTooltip`, `movedIntoItselfTooltip`, `labels`, `panelLabels`) and `excludedPaths` leaves folders out of it.

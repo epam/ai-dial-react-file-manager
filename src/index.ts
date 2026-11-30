@@ -16,7 +16,10 @@ export type {
   UnshareConfirmationOptions,
 } from './components/FileManager/FileManager';
 export { DialFoldersTree } from './components/FileManager/components/FoldersTree/FoldersTree';
-export type { DialFoldersTreeProps } from './components/FileManager/components/FoldersTree/FoldersTree';
+export type {
+  DialFoldersTreeProps,
+  DialFoldersTreeVirtualizationOptions,
+} from './components/FileManager/components/FoldersTree/FoldersTree';
 export { DialFileManagerSortDropdown } from './components/FileManager/components/FileManagerSortDropdown/FileManagerSortDropdown';
 export type { DialFileManagerSortDropdownProps } from './components/FileManager/components/FileManagerSortDropdown/FileManagerSortDropdown';
 export type {
