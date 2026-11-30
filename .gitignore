@@ -4,3 +4,4 @@ coverage
 storybook-static
 src/index.css
 .DS_Store
+.idea

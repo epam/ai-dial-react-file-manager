@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,6 +32,7 @@ import {
   caretHitAreaClassName,
   hiddenCaretClassName,
   CARET_ICON_PROPS,
+  EMPTY_PATHS,
   FOLDER_LEVEL_PADDING,
   NEW_FOLDER_TEMP_NAME,
 } from './constants';
@@ -118,12 +120,99 @@ export interface DialFoldersTreeProps {
    * full-name tooltip as well.
    */
   getDisabledTooltip?: (item: DialFile) => string | undefined;
+  /**
+   * Renders only the rows in view (plus `overscan` rows on each side) instead
+   * of every expanded row, so a tree with thousands of open folders stays fast
+   * to click and scroll. Off by default; `true` uses an overscan of 10 rows.
+   *
+   * In this mode the rows are one flat list of 32 px rows, 4 px apart, inside
+   * the tree's own scroll container, and:
+   * - a folder loading its children shows the loading state on its own row
+   *   only, without the placeholder rows under it;
+   * - the first-load skeleton of the top level renders as usual; rows are
+   *   windowed once it is gone;
+   * - keyboard navigation scrolls the target row into view before focusing it,
+   *   and Tab still reaches the tree when its tabbable row is scrolled away.
+   */
+  virtualized?: boolean | DialFoldersTreeVirtualizationOptions;
+}
+
+export interface DialFoldersTreeVirtualizationOptions {
+  /** Rows rendered beyond each edge of the view. Defaults to 10. */
+  overscan?: number;
 }
 
 interface VisibleRow {
   node: DialFile;
   parentPath?: string;
 }
+
+/** A row of the virtualized tree, with the ARIA position it would have in the nested one. */
+interface VirtualTreeRow {
+  node: DialFile;
+  level: number;
+  index: number;
+  setSize: number;
+}
+
+/** Height of a row in the virtualized tree, in px. */
+const VIRTUAL_ROW_HEIGHT = 32;
+/** Space between rows of the virtualized tree (`gap-1`), in px. */
+const VIRTUAL_ROW_GAP = 4;
+const VIRTUAL_ROW_STRIDE = VIRTUAL_ROW_HEIGHT + VIRTUAL_ROW_GAP;
+const DEFAULT_VIRTUAL_OVERSCAN = 10;
+/** Used until the scroll container reports a height (and where it never does, e.g. jsdom). */
+const FALLBACK_VIEWPORT_HEIGHT = 800;
+
+const toNewFolderNode = (
+  parentPath: string,
+  name: string | undefined,
+): DialFile => ({
+  folderId: NEW_FOLDER_TEMP_NAME,
+  id: NEW_FOLDER_TEMP_NAME,
+  items: [],
+  name: name || '',
+  nodeType: DialFileNodeType.FOLDER,
+  parentPath,
+  path: `${parentPath}/${NEW_FOLDER_TEMP_NAME}`,
+});
+
+/** The virtualized tree's rows, in the order and with the ARIA positions of the nested tree. */
+const collectVirtualRows = (
+  nodes: DialFile[],
+  expandedPaths: Set<string>,
+  isNodeVisible: (node: DialFile) => boolean,
+  createdFolderPath: string | null | undefined,
+  newFolderDefaultName: string | undefined,
+  level = 0,
+  parentNode?: DialFile,
+  rows: VirtualTreeRow[] = [],
+): VirtualTreeRow[] => {
+  const siblings =
+    parentNode && parentNode.path === createdFolderPath
+      ? [toNewFolderNode(createdFolderPath, newFolderDefaultName), ...nodes]
+      : nodes;
+  const visibleNodes = siblings.filter(isNodeVisible);
+  visibleNodes.forEach((node, index) => {
+    rows.push({ node, level, index, setSize: visibleNodes.length });
+    if (
+      expandedPaths.has(node.path) &&
+      (node.items || node.path === createdFolderPath)
+    ) {
+      collectVirtualRows(
+        node.items ?? [],
+        expandedPaths,
+        isNodeVisible,
+        createdFolderPath,
+        newFolderDefaultName,
+        level + 1,
+        node,
+        rows,
+      );
+    }
+  });
+  return rows;
+};
 
 const collectVisibleRows = (
   nodes: DialFile[],
@@ -271,9 +360,9 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
   items,
   showFiles = false,
   expandedPaths: externalExpandedPaths,
-  loadingPaths = new Set(),
-  loadedPaths = new Set(),
-  sharedByMePaths = new Set(),
+  loadingPaths = EMPTY_PATHS as Set<string>,
+  loadedPaths = EMPTY_PATHS as Set<string>,
+  sharedByMePaths = EMPTY_PATHS as Set<string>,
   selectedPath,
   emptyStateTitle = 'No Folders',
   emptyStateDescription,
@@ -306,10 +395,11 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
   contextMenuButtonLabel = 'More actions',
   searchQuery,
   getDisabledTooltip,
+  virtualized = false,
 }) => {
   const treeId = useId();
   const { expandedPaths, togglePath } = useExpandedPaths({
-    expandedPaths: externalExpandedPaths ?? new Set(),
+    expandedPaths: externalExpandedPaths ?? (EMPTY_PATHS as Set<string>),
     onExpandedPathsChange,
   });
 
@@ -376,6 +466,100 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const [focusedPath, setFocusedPath] = useState<string>();
 
+  /*
+   * Virtualized mode. It starts once the first-level placeholder is gone:
+   * until then the tree holds only its top level, and the placeholder's own
+   * timing decides its height.
+   */
+  const isVirtual = !!virtualized && !showPlaceholder;
+  const overscan =
+    (typeof virtualized === 'object' ? virtualized.overscan : undefined) ??
+    DEFAULT_VIRTUAL_OVERSCAN;
+  const virtualRows = useMemo(
+    () =>
+      isVirtual
+        ? collectVirtualRows(
+            items,
+            expandedPaths,
+            isNodeVisible,
+            createdFolderPath,
+            newFolderDefaultName,
+          )
+        : [],
+    // isNodeVisible only reads the two flags listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      isVirtual,
+      items,
+      expandedPaths,
+      areHiddenFilesVisible,
+      showFiles,
+      createdFolderPath,
+      newFolderDefaultName,
+    ],
+  );
+  const virtualIndexByPath = useMemo(
+    () => new Map(virtualRows.map((row, index) => [row.node.path, index])),
+    [virtualRows],
+  );
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [firstVisibleIndex, setFirstVisibleIndex] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const pendingFocusPathRef = useRef<string>(undefined);
+
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!isVirtual || !container) return;
+    setViewportHeight(container.clientHeight);
+    setFirstVisibleIndex(Math.floor(container.scrollTop / VIRTUAL_ROW_STRIDE));
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() =>
+      setViewportHeight(container.clientHeight),
+    );
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [isVirtual]);
+
+  const windowStart = Math.max(0, firstVisibleIndex - overscan);
+  const windowEnd = Math.min(
+    virtualRows.length,
+    firstVisibleIndex +
+      Math.ceil(
+        (viewportHeight || FALLBACK_VIEWPORT_HEIGHT) / VIRTUAL_ROW_STRIDE,
+      ) +
+      overscan,
+  );
+
+  const handleScroll = () => {
+    const container = scrollContainerRef.current;
+    if (!isVirtual || !container) return;
+    setFirstVisibleIndex(Math.floor(container.scrollTop / VIRTUAL_ROW_STRIDE));
+  };
+
+  /* Scrolls the least distance that brings the virtual row into view. */
+  const scrollToVirtualRow = (index: number) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const height = container.clientHeight || FALLBACK_VIEWPORT_HEIGHT;
+    const top = index * VIRTUAL_ROW_STRIDE;
+    const bottom = top + VIRTUAL_ROW_HEIGHT;
+    let scrollTop = container.scrollTop;
+    if (top < scrollTop) scrollTop = top;
+    else if (bottom > scrollTop + height) scrollTop = bottom - height;
+    container.scrollTop = scrollTop;
+    setFirstVisibleIndex(Math.floor(scrollTop / VIRTUAL_ROW_STRIDE));
+  };
+
+  /* A row the keyboard moved to before it was rendered gets focus once it is. */
+  useLayoutEffect(() => {
+    const path = pendingFocusPathRef.current;
+    if (path == null) return;
+    const element = rowRefs.current.get(path);
+    if (!element) return;
+    pendingFocusPathRef.current = undefined;
+    element.focus();
+  });
+
   const getDisabledReason = (node: DialFile) =>
     getDisabledTooltip?.(node) || undefined;
 
@@ -390,7 +574,8 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
 
   useEffect(() => {
     if (autoFocus && tabbablePath != null) {
-      rowRefs.current.get(tabbablePath)?.focus();
+      if (isVirtual) focusVirtualRow(tabbablePath);
+      else rowRefs.current.get(tabbablePath)?.focus();
     }
     // Focus the initial row once, when the tree mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -405,10 +590,24 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
     if (!expandedPaths.has(node.path)) togglePath(node.path);
   };
 
+  /* Focuses a virtual row, rendering it first when it is outside the window. */
+  const focusVirtualRow = (path: string) => {
+    const element = rowRefs.current.get(path);
+    const index = virtualIndexByPath.get(path);
+    if (index != null && (index < windowStart || index >= windowEnd)) {
+      pendingFocusPathRef.current = path;
+      scrollToVirtualRow(index);
+      return;
+    }
+    if (index != null) scrollToVirtualRow(index);
+    element?.focus();
+  };
+
   const moveFocusTo = (path: string | undefined) => {
     if (path == null) return;
     setFocusedPath(path);
-    rowRefs.current.get(path)?.focus();
+    if (isVirtual) focusVirtualRow(path);
+    else rowRefs.current.get(path)?.focus();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -469,6 +668,268 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
     event.preventDefault();
   };
 
+  /* One row — the treeitem and its menu or tooltip wrapper — without its children. */
+  const renderRow = (
+    node: DialFile,
+    level: number,
+    index: number,
+    setSize: number,
+  ) => {
+    const { path, nodeType, name, items } = node;
+
+    const isFolder = nodeType === DialFileNodeType.FOLDER;
+
+    const hasValidItems =
+      Array.isArray(items) &&
+      items.length > 0 &&
+      items.some((n) => n.nodeType === DialFileNodeType.FOLDER || showFiles);
+
+    const isExpanded = expandedPaths.has(path);
+    const isSelected = selectedPath === path;
+    const isLoading = loadingPaths.has(path);
+    const isRenaming =
+      renamedPath === path ||
+      path === `${createdFolderPath}/${NEW_FOLDER_TEMP_NAME}`;
+    const isLoaded = loadedPaths.has(path);
+    const isSharedByMe = sharedByMePaths.has(path);
+    const isRootFolder =
+      rootItemPath && rootItemLabel && path === rootItemPath && isFolder;
+    const disabledReason = isRenaming ? undefined : getDisabledReason(node);
+    const isDisabled = !!disabledReason;
+    const reasonId = `${treeId}-${encodeURIComponent(path)}-reason`;
+
+    const validateHandler =
+      onRenameValidate && ((value: string) => onRenameValidate(value, node));
+    /*
+     * The inline editor shows `onRenameValidate`'s message but commits
+     * through these callbacks regardless, so a value the host rejected must
+     * never reach them.
+     */
+    const guardSave = (save?: (value: string) => void) =>
+      save &&
+      ((value: string) => {
+        if (isBlockingValidationError(validateHandler?.(value))) return;
+        save(value);
+      });
+
+    const selectedClass = isSelected
+      ? 'bg-control-accent-alpha-active-subtle'
+      : '';
+
+    const menuItems =
+      isRootFolder || isDisabled ? [] : (getContextMenuItems?.(node) ?? []);
+    const itemActions =
+      isRootFolder || isRenaming || isDisabled
+        ? null
+        : renderItemActions?.(node);
+    const isContextMenuButtonShown =
+      showContextMenuButton &&
+      menuItems.length > 0 &&
+      !isRenaming &&
+      !isRootFolder;
+    const tooltipContent = forbiddenSymbolsRegExp
+      ? getForbiddenSymbolsTooltip(
+          { name: node.name, isFolder },
+          forbiddenSymbolsRegExp,
+          forbiddenSymbolsTooltip,
+        )
+      : undefined;
+
+    const isCaretHidden = isLoaded && !hasValidItems;
+    const caretIcon = (
+      <IconCaretRightFilled
+        {...CARET_ICON_PROPS}
+        className={mergeClasses(
+          'shrink-0 text-secondary',
+          isExpanded && 'rotate-90 transition-all',
+          isCaretHidden && 'text-transparent',
+        )}
+      />
+    );
+
+    const itemName = (
+      <DialFileManagerItemName
+        elementId={`${path}-tree-item`}
+        name={isRootFolder ? rootItemLabel : name}
+        type={isFolder ? DialItemType.Folder : DialItemType.File}
+        loading={isRenaming && isLoading}
+        muted={isDisabled}
+        hideTooltip={isDisabled}
+        shared={isSharedByMe}
+        icon={getItemIcon?.(node)}
+        sharedIndicatorClassName={mergeClasses(
+          'group-hover/item:bg-control-accent-alpha-hover-subtle',
+          isSelected && 'bg-control-accent-alpha-active-subtle',
+        )}
+        iconSize={BASE_FILE_MANAGER_ICON_SIZE}
+        forbiddenSymbolsRegExp={forbiddenSymbolsRegExp}
+        forbiddenSymbolsTooltip={tooltipContent}
+        {...(!isRootFolder && {
+          searchQuery,
+          editing: isRenaming,
+          creating: path === `${createdFolderPath}/${NEW_FOLDER_TEMP_NAME}`,
+          onSave: guardSave(onRenameSave),
+          onCancel: onRenameCancel,
+          validate: validateHandler,
+          onCreateFolderSave: guardSave(onCreateFolderSave),
+          onCreateFolderCancel: onCreateFolderCancel,
+        })}
+      />
+    );
+
+    const row = (
+      <div
+        ref={(element) => {
+          if (element) rowRefs.current.set(path, element);
+          else rowRefs.current.delete(path);
+        }}
+        role="treeitem"
+        aria-label={isRootFolder ? rootItemLabel : name}
+        aria-level={level + 1}
+        aria-posinset={index + 1}
+        aria-setsize={setSize}
+        aria-expanded={isFolder ? isExpanded : undefined}
+        aria-selected={isSelected}
+        aria-disabled={isDisabled || undefined}
+        aria-describedby={isDisabled ? reasonId : undefined}
+        tabIndex={path === tabbablePath ? 0 : -1}
+        onFocus={(event) => {
+          if (event.target === event.currentTarget) setFocusedPath(path);
+        }}
+        style={{ paddingLeft: `${level * FOLDER_LEVEL_PADDING}px` }}
+        className={mergeClasses(
+          'py-1 pr-3 gap-2 dial-small-paragraph-text flex justify-between rounded-full group/item w-full relative',
+          !isDisabled && 'hover:bg-control-accent-alpha-hover-subtle',
+          'outline-hidden focus-visible:outline focus-visible:outline-focus focus-visible:-outline-offset-1',
+          selectedClass,
+        )}
+      >
+        {isDisabled && (
+          <span id={reasonId} className="sr-only">
+            {disabledReason}
+          </span>
+        )}
+        {!isRenaming && (
+          <div
+            className="absolute size-full left-0 top-0 z-0"
+            onClick={() => handleFolderClick(node)}
+          />
+        )}
+        <div
+          className={mergeClasses(
+            'relative flex flex-row truncate items-center w-fit h-6 gap-x-1 pl-[5px]',
+            isDisabled && 'opacity-75',
+          )}
+          onClick={() => !isRenaming && handleFolderClick(node)}
+        >
+          <>
+            {isFolder &&
+              (selectOnCaretClick ? (
+                caretIcon
+              ) : (
+                <span
+                  className={
+                    isCaretHidden ? hiddenCaretClassName : caretHitAreaClassName
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    togglePath(node.path);
+                  }}
+                >
+                  {caretIcon}
+                </span>
+              ))}
+            {/* A file has no caret; keep its slot so file and folder
+                        icons on the same level line up. */}
+            {!isFolder && (
+              <span
+                aria-hidden
+                className="shrink-0"
+                style={{ width: CARET_ICON_PROPS.size }}
+              />
+            )}
+            {/*
+             * A loading folder shows a skeleton circle and name bar instead
+             * of its icon (or the kit spinner) and name, until its children
+             * arrive. The row's `aria-label` keeps the name for assistive
+             * technology. A row being renamed keeps its editor, which uses
+             * `loading` to lock the input while the rename saves.
+             */}
+            {isFolder && !isRenaming ? (
+              <FolderNameSkeleton
+                loading={isLoading}
+                iconSize={BASE_FILE_MANAGER_ICON_SIZE}
+                name={(isRootFolder ? rootItemLabel : name) ?? ''}
+                index={index}
+              >
+                {itemName}
+              </FolderNameSkeleton>
+            ) : (
+              itemName
+            )}
+          </>
+        </div>
+
+        {(itemActions || isContextMenuButtonShown) && (
+          <div className="flex-1 flex justify-end items-center gap-1">
+            {itemActions && (
+              <div className="relative flex items-center invisible group-hover/item:visible group-focus-within/item:visible">
+                {itemActions}
+              </div>
+            )}
+            {isContextMenuButtonShown && (
+              <Dropdown
+                placement="bottom-start"
+                allowedPlacements={['top-start', 'top-end']}
+                items={menuItems}
+                className="sticky right-0"
+              >
+                <GhostIconButton
+                  size={ElementSize.Small}
+                  className="invisible group-hover/item:visible"
+                  aria-label={contextMenuButtonLabel}
+                  icon={<IconDotsVertical {...FILE_MANAGER_ICON_PROPS} />}
+                />
+              </Dropdown>
+            )}
+          </div>
+        )}
+      </div>
+    );
+
+    const rowClassName = 'flex w-full h-[32px] items-center';
+
+    /* A row without menu items skips the Dropdown: with no trigger it
+         would hand its popup attributes (`aria-haspopup`,
+         `aria-expanded`) to the treeitem, marking a file expandable. */
+    let rowContainer: ReactNode;
+    if (menuItems.length > 0) {
+      rowContainer = (
+        <Dropdown
+          trigger={[DropdownTrigger.ContextMenu]}
+          className="w-full h-[32px]"
+          anchorToMouse
+          items={menuItems}
+        >
+          {row}
+        </Dropdown>
+      );
+    } else if (isDisabled) {
+      rowContainer = (
+        <TooltipContainer placement={TooltipPlacement.Top}>
+          <TooltipTrigger className={rowClassName}>{row}</TooltipTrigger>
+          <TooltipContent className="text-center">
+            {disabledReason}
+          </TooltipContent>
+        </TooltipContainer>
+      );
+    } else {
+      rowContainer = <div className={rowClassName}>{row}</div>;
+    }
+
+    return { rowContainer, isDisabled, isExpanded, isLoaded, isLoading };
+  };
+
   const renderTree = (
     nodes: DialFile[],
     level: number,
@@ -477,245 +938,16 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
     let newNodes = nodes;
     if (parentNode && parentNode.path === createdFolderPath) {
       newNodes = [
-        {
-          folderId: NEW_FOLDER_TEMP_NAME,
-          id: NEW_FOLDER_TEMP_NAME,
-          items: [],
-          name: newFolderDefaultName || '',
-          nodeType: DialFileNodeType.FOLDER,
-          parentPath: createdFolderPath,
-          path: `${createdFolderPath}/${NEW_FOLDER_TEMP_NAME}`,
-        },
+        toNewFolderNode(createdFolderPath, newFolderDefaultName),
         ...nodes,
       ];
     }
     const visibleNodes = newNodes.filter(isNodeVisible);
     return visibleNodes.map((node, index) => {
-      const { path, nodeType, name, items } = node;
-
-      const isFolder = nodeType === DialFileNodeType.FOLDER;
-
-      const hasValidItems =
-        Array.isArray(items) &&
-        items.length > 0 &&
-        items.some((n) => n.nodeType === DialFileNodeType.FOLDER || showFiles);
-
-      const isExpanded = expandedPaths.has(path);
-      const isSelected = selectedPath === path;
-      const isLoading = loadingPaths.has(path);
-      const isRenaming =
-        renamedPath === path ||
-        path === `${createdFolderPath}/${NEW_FOLDER_TEMP_NAME}`;
-      const isLoaded = loadedPaths.has(path);
-      const isSharedByMe = sharedByMePaths.has(path);
-      const isRootFolder =
-        rootItemPath && rootItemLabel && path === rootItemPath && isFolder;
-      const disabledReason = isRenaming ? undefined : getDisabledReason(node);
-      const isDisabled = !!disabledReason;
-      const reasonId = `${treeId}-${encodeURIComponent(path)}-reason`;
-
-      const validateHandler =
-        onRenameValidate && ((value: string) => onRenameValidate(value, node));
-      /*
-       * The inline editor shows `onRenameValidate`'s message but commits
-       * through these callbacks regardless, so a value the host rejected must
-       * never reach them.
-       */
-      const guardSave = (save?: (value: string) => void) =>
-        save &&
-        ((value: string) => {
-          if (isBlockingValidationError(validateHandler?.(value))) return;
-          save(value);
-        });
-
-      const selectedClass = isSelected
-        ? 'bg-control-accent-alpha-active-subtle'
-        : '';
-
-      const menuItems =
-        isRootFolder || isDisabled ? [] : (getContextMenuItems?.(node) ?? []);
-      const itemActions =
-        isRootFolder || isRenaming || isDisabled
-          ? null
-          : renderItemActions?.(node);
-      const isContextMenuButtonShown =
-        showContextMenuButton &&
-        menuItems.length > 0 &&
-        !isRenaming &&
-        !isRootFolder;
-      const tooltipContent = forbiddenSymbolsRegExp
-        ? getForbiddenSymbolsTooltip(
-            { name: node.name, isFolder },
-            forbiddenSymbolsRegExp,
-            forbiddenSymbolsTooltip,
-          )
-        : undefined;
-
-      const isCaretHidden = isLoaded && !hasValidItems;
-      const caretIcon = (
-        <IconCaretRightFilled
-          {...CARET_ICON_PROPS}
-          className={mergeClasses(
-            'shrink-0 text-secondary',
-            isExpanded && 'rotate-90 transition-all',
-            isCaretHidden && 'text-transparent',
-          )}
-        />
-      );
-
-      const itemName = (
-        <DialFileManagerItemName
-          elementId={`${path}-tree-item`}
-          name={isRootFolder ? rootItemLabel : name}
-          type={isFolder ? DialItemType.Folder : DialItemType.File}
-          loading={isRenaming && isLoading}
-          muted={isDisabled}
-          hideTooltip={isDisabled}
-          shared={isSharedByMe}
-          icon={getItemIcon?.(node)}
-          sharedIndicatorClassName={mergeClasses(
-            'group-hover/item:bg-control-accent-alpha-hover-subtle',
-            isSelected && 'bg-control-accent-alpha-active-subtle',
-          )}
-          iconSize={BASE_FILE_MANAGER_ICON_SIZE}
-          forbiddenSymbolsRegExp={forbiddenSymbolsRegExp}
-          forbiddenSymbolsTooltip={tooltipContent}
-          {...(!isRootFolder && {
-            searchQuery,
-            editing: isRenaming,
-            creating: path === `${createdFolderPath}/${NEW_FOLDER_TEMP_NAME}`,
-            onSave: guardSave(onRenameSave),
-            onCancel: onRenameCancel,
-            validate: validateHandler,
-            onCreateFolderSave: guardSave(onCreateFolderSave),
-            onCreateFolderCancel: onCreateFolderCancel,
-          })}
-        />
-      );
-
-      const row = (
-        <div
-          ref={(element) => {
-            if (element) rowRefs.current.set(path, element);
-            else rowRefs.current.delete(path);
-          }}
-          role="treeitem"
-          aria-label={isRootFolder ? rootItemLabel : name}
-          aria-level={level + 1}
-          aria-posinset={index + 1}
-          aria-setsize={visibleNodes.length}
-          aria-expanded={isFolder ? isExpanded : undefined}
-          aria-selected={isSelected}
-          aria-disabled={isDisabled || undefined}
-          aria-describedby={isDisabled ? reasonId : undefined}
-          tabIndex={path === tabbablePath ? 0 : -1}
-          onFocus={(event) => {
-            if (event.target === event.currentTarget) setFocusedPath(path);
-          }}
-          style={{ paddingLeft: `${level * FOLDER_LEVEL_PADDING}px` }}
-          className={mergeClasses(
-            'py-1 pr-3 gap-2 dial-small-paragraph-text flex justify-between rounded-full group/item w-full relative',
-            !isDisabled && 'hover:bg-control-accent-alpha-hover-subtle',
-            'outline-hidden focus-visible:outline focus-visible:outline-focus focus-visible:-outline-offset-1',
-            selectedClass,
-          )}
-        >
-          {isDisabled && (
-            <span id={reasonId} className="sr-only">
-              {disabledReason}
-            </span>
-          )}
-          {!isRenaming && (
-            <div
-              className="absolute size-full left-0 top-0 z-0"
-              onClick={() => handleFolderClick(node)}
-            />
-          )}
-          <div
-            className={mergeClasses(
-              'relative flex flex-row truncate items-center w-fit h-6 gap-x-1 pl-[5px]',
-              isDisabled && 'opacity-75',
-            )}
-            onClick={() => !isRenaming && handleFolderClick(node)}
-          >
-            <>
-              {isFolder &&
-                (selectOnCaretClick ? (
-                  caretIcon
-                ) : (
-                  <span
-                    className={
-                      isCaretHidden
-                        ? hiddenCaretClassName
-                        : caretHitAreaClassName
-                    }
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      togglePath(node.path);
-                    }}
-                  >
-                    {caretIcon}
-                  </span>
-                ))}
-              {/* A file has no caret; keep its slot so file and folder
-                        icons on the same level line up. */}
-              {!isFolder && (
-                <span
-                  aria-hidden
-                  className="shrink-0"
-                  style={{ width: CARET_ICON_PROPS.size }}
-                />
-              )}
-              {/*
-               * A loading folder shows a skeleton circle and name bar instead
-               * of its icon (or the kit spinner) and name, until its children
-               * arrive. The row's `aria-label` keeps the name for assistive
-               * technology. A row being renamed keeps its editor, which uses
-               * `loading` to lock the input while the rename saves.
-               */}
-              {isFolder && !isRenaming ? (
-                <FolderNameSkeleton
-                  loading={isLoading}
-                  iconSize={BASE_FILE_MANAGER_ICON_SIZE}
-                  name={(isRootFolder ? rootItemLabel : name) ?? ''}
-                  index={index}
-                >
-                  {itemName}
-                </FolderNameSkeleton>
-              ) : (
-                itemName
-              )}
-            </>
-          </div>
-
-          {(itemActions || isContextMenuButtonShown) && (
-            <div className="flex-1 flex justify-end items-center gap-1">
-              {itemActions && (
-                <div className="relative flex items-center invisible group-hover/item:visible group-focus-within/item:visible">
-                  {itemActions}
-                </div>
-              )}
-              {isContextMenuButtonShown && (
-                <Dropdown
-                  placement="bottom-start"
-                  allowedPlacements={['top-start', 'top-end']}
-                  items={menuItems}
-                  className="sticky right-0"
-                >
-                  <GhostIconButton
-                    size={ElementSize.Small}
-                    className="invisible group-hover/item:visible"
-                    aria-label={contextMenuButtonLabel}
-                    icon={<IconDotsVertical {...FILE_MANAGER_ICON_PROPS} />}
-                  />
-                </Dropdown>
-              )}
-            </div>
-          )}
-        </div>
-      );
-
-      const rowClassName = 'flex w-full h-[32px] items-center';
+      const { path, items } = node;
+      const isFolder = node.nodeType === DialFileNodeType.FOLDER;
+      const { rowContainer, isDisabled, isExpanded, isLoaded, isLoading } =
+        renderRow(node, level, index, visibleNodes.length);
 
       return (
         <div
@@ -723,28 +955,7 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
           className={isDisabled ? 'cursor-default' : 'cursor-pointer'}
         >
           <div className="flex flex-col w-full gap-1">
-            {/* A row without menu items skips the Dropdown: with no trigger it
-                would hand its popup attributes (`aria-haspopup`,
-                `aria-expanded`) to the treeitem, marking a file expandable. */}
-            {menuItems.length > 0 ? (
-              <Dropdown
-                trigger={[DropdownTrigger.ContextMenu]}
-                className="w-full h-[32px]"
-                anchorToMouse
-                items={menuItems}
-              >
-                {row}
-              </Dropdown>
-            ) : isDisabled ? (
-              <TooltipContainer placement={TooltipPlacement.Top}>
-                <TooltipTrigger className={rowClassName}>{row}</TooltipTrigger>
-                <TooltipContent className="text-center">
-                  {disabledReason}
-                </TooltipContent>
-              </TooltipContainer>
-            ) : (
-              <div className={rowClassName}>{row}</div>
-            )}
+            {rowContainer}
 
             {isExpanded &&
               (items || node?.path === createdFolderPath) &&
@@ -797,13 +1008,76 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
     });
   };
 
+  const renderVirtualTree = () => {
+    const tabbableIndex =
+      tabbablePath == null ? undefined : virtualIndexByPath.get(tabbablePath);
+    /*
+     * The roving tabIndex lives on a row; when that row is scrolled out of the
+     * window, the tree itself takes the Tab stop and hands focus to the row.
+     */
+    const isTabbableRowRendered =
+      tabbableIndex == null ||
+      (tabbableIndex >= windowStart && tabbableIndex < windowEnd);
+
+    return (
+      <div
+        role="tree"
+        aria-label={ariaLabel}
+        onKeyDown={handleKeyDown}
+        tabIndex={isTabbableRowRendered ? undefined : 0}
+        onFocus={(event) => {
+          if (event.target === event.currentTarget && tabbablePath != null) {
+            focusVirtualRow(tabbablePath);
+          }
+        }}
+        className="flex flex-col gap-1 outline-hidden"
+        style={{
+          paddingTop: `${windowStart * VIRTUAL_ROW_STRIDE}px`,
+          paddingBottom: `${(virtualRows.length - windowEnd) * VIRTUAL_ROW_STRIDE}px`,
+        }}
+      >
+        {virtualRows
+          .slice(windowStart, windowEnd)
+          .map(({ node, level, index, setSize }) => {
+            const { rowContainer, isDisabled } = renderRow(
+              node,
+              level,
+              index,
+              setSize,
+            );
+            return (
+              <div
+                key={`${node.path}-children`}
+                className={isDisabled ? 'cursor-default' : 'cursor-pointer'}
+              >
+                {rowContainer}
+              </div>
+            );
+          })}
+      </div>
+    );
+  };
+
+  let content: ReactNode;
+  if (items.length > 0) {
+    content = isVirtual ? (
+      renderVirtualTree()
+    ) : (
+      // Focus lives on the roving-tabIndex rows; the root only routes their keys.
+      <div role="tree" aria-label={ariaLabel} onKeyDown={handleKeyDown}>
+        {renderTree(items, 0)}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex-1 size-full overflow-y-auto pb-6">
+    <div
+      ref={scrollContainerRef}
+      onScroll={isVirtual ? handleScroll : undefined}
+      className="flex-1 size-full overflow-y-auto pb-6"
+    >
       {items.length > 0 ? (
-        // Focus lives on the roving-tabIndex rows; the root only routes their keys.
-        <div role="tree" aria-label={ariaLabel} onKeyDown={handleKeyDown}>
-          {renderTree(items, 0)}
-        </div>
+        content
       ) : showPlaceholder ? (
         <FoldersTreeSkeleton className={placeholderClassName} />
       ) : (

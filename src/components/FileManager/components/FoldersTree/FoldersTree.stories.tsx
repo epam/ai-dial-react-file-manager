@@ -334,6 +334,47 @@ export const WithExpandedFolders: Story = {
   },
 };
 
+const manyFolders: DialFile[] = [
+  {
+    name: 'Root',
+    path: '/root',
+    folderId: 'root',
+    nodeType: DialFileNodeType.FOLDER,
+    items: Array.from({ length: 50 }, (_, group) => ({
+      name: `Group ${group + 1}`,
+      path: `/root/group-${group}`,
+      folderId: `group-${group}`,
+      nodeType: DialFileNodeType.FOLDER,
+      items: Array.from({ length: 40 }, (_, child) => ({
+        name: `Folder ${group + 1}.${child + 1}`,
+        path: `/root/group-${group}/folder-${child}`,
+        folderId: `folder-${group}-${child}`,
+        nodeType: DialFileNodeType.FOLDER,
+        items: [],
+      })),
+    })),
+  },
+];
+
+/** About 2,000 expanded folders; only the rows in view are rendered. */
+export const Virtualized: Story = {
+  args: {
+    items: manyFolders,
+    expandedPaths: new Set([
+      '/root',
+      ...Array.from({ length: 50 }, (_, group) => `/root/group-${group}`),
+    ]),
+    virtualized: true,
+  },
+  decorators: [
+    (StoryComponent) => (
+      <div className="flex h-[480px] w-[320px]">
+        <StoryComponent />
+      </div>
+    ),
+  ],
+};
+
 export const WithSearchHighlight: Story = {
   args: {
     items: mockFolders,
