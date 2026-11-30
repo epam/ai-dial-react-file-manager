@@ -15,4 +15,11 @@ export const caretHitAreaClassName =
 export const hiddenCaretClassName = 'relative flex shrink-0 [&>svg]:relative';
 
 export const FOLDER_LEVEL_PADDING = 14;
+
+/*
+ * The default for the optional path sets. One shared instance, so a default
+ * keeps its identity across renders and memoized rows are not recomputed.
+ * Never mutated.
+ */
+export const EMPTY_PATHS: ReadonlySet<string> = new Set<string>();
 export const NEW_FOLDER_TEMP_NAME = '__new_folder';

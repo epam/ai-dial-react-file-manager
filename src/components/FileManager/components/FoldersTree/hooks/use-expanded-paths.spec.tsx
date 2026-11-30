@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useExpandedPaths } from './use-expanded-paths';
+import {
+  useExpandedPaths,
+  type UseExpandedPathsOptions,
+} from './use-expanded-paths';
 
 describe('Dial UI Kit :: FileManager :: useExpandedPaths', () => {
   it('returns empty Set when uncontrolled without initial value', () => {
@@ -277,6 +280,56 @@ describe('Dial UI Kit :: FileManager :: useExpandedPaths', () => {
     });
 
     expect(onExpandedPathsChange).toHaveBeenCalledWith(
+      new Set<string>(['/folder1', '/folder2', '/folder3']),
+    );
+  });
+
+  it('renders once per host change in controlled mode', () => {
+    let renders = 0;
+    const onExpandedPathsChange = vi.fn();
+    const { rerender } = renderHook(
+      ({ paths }) => {
+        renders++;
+        return useExpandedPaths({
+          expandedPaths: paths,
+          onExpandedPathsChange,
+        });
+      },
+      { initialProps: { paths: new Set<string>(['/folder1']) } },
+    );
+    renders = 0;
+
+    rerender({ paths: new Set<string>(['/folder1', '/folder2']) });
+
+    expect(renders).toBe(1);
+  });
+
+  it('continues from the last controlled paths once the host stops controlling them', () => {
+    const lastPaths = new Set<string>(['/folder1', '/folder2']);
+    const onChange = vi.fn();
+    const { result, rerender } = renderHook<
+      ReturnType<typeof useExpandedPaths>,
+      UseExpandedPathsOptions
+    >(
+      ({ expandedPaths, onExpandedPathsChange }) =>
+        useExpandedPaths({ expandedPaths, onExpandedPathsChange }),
+      {
+        initialProps: {
+          expandedPaths: new Set<string>(['/folder1']),
+          onExpandedPathsChange: onChange,
+        },
+      },
+    );
+    rerender({ expandedPaths: lastPaths, onExpandedPathsChange: onChange });
+
+    rerender({ expandedPaths: lastPaths, onExpandedPathsChange: undefined });
+
+    expect(result.current.isControlled).toBe(false);
+    expect(result.current.expandedPaths).toEqual(lastPaths);
+    act(() => {
+      result.current.togglePath('/folder3');
+    });
+    expect(result.current.expandedPaths).toEqual(
       new Set<string>(['/folder1', '/folder2', '/folder3']),
     );
   });

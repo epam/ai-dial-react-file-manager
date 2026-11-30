@@ -427,6 +427,32 @@ describe('Dial UI Kit :: FileManager', () => {
     expect((await queryAllInGridByRowText('alert.svg')).length).toBe(0);
   });
 
+  test('passes treeOptions.virtualized to the folders tree', () => {
+    const treeOptions = {
+      expandedPaths: new Set(['All files', 'All files/Design']),
+    };
+    const { rerender } = renderWithinSizedShell(
+      <DialFileManager items={itemsMock} treeOptions={treeOptions} />,
+    );
+    const nestedTree = screen.getByRole('tree', { name: 'Folders' });
+    expect(nestedTree.style.paddingTop).toBe('');
+
+    rerender(
+      <div style={{ height: 640, width: 1100 }}>
+        <DialFileManager
+          items={itemsMock}
+          treeOptions={{ ...treeOptions, virtualized: true }}
+        />
+      </div>,
+    );
+
+    const tree = screen.getByRole('tree', { name: 'Folders' });
+    expect(tree.style.paddingTop).toBe('0px');
+    expect(
+      within(tree).getByRole('treeitem', { name: 'Design' }),
+    ).toBeInTheDocument();
+  });
+
   test('clicking a node in the tree updates the grid contents', async () => {
     renderWithinSizedShell(
       <DialFileManager

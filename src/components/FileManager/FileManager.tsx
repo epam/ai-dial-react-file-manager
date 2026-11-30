@@ -60,6 +60,7 @@ import type {
 import { useGridActionsColumn } from '@/components/FileManager/hooks/use-grid-actions-column';
 import type { RenameValidationMessages } from '@/components/FileManager/hooks/use-item-renaming';
 import { useTriggerViewRename } from '@/components/FileManager/hooks/use-trigger-view-rename';
+import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { useWidthBreakpoint } from '@/hooks/use-width-breakpoint';
 import type { DialFile, DialRootFolder } from '@/models/file';
 import { DialFileNodeType, DialFilePermission } from '@/models/file';
@@ -870,8 +871,14 @@ export const DialFileManagerView: FC = () => {
     activeTab,
     onTabChange,
     tabsAriaLabel = sidebarTabsAriaLabelDefault,
-    ...forwardedTreeProps
+    ...restTreeProps
   } = treeOptions ?? {};
+  /*
+   * The rest spread is a new object on every render; keep it while its values
+   * are the same, so the memoized folders tree below is not rebuilt on every
+   * file manager render (grid selection, loading flags and so on).
+   */
+  const forwardedTreeProps = useShallowStable(restTreeProps);
 
   const {
     searchable = true,
