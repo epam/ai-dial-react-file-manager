@@ -20,7 +20,7 @@ their own persistence and backend integration through callbacks.
 
 | File manager               | AI DIAL UI Kit | React     | AG Grid   | Module format |
 | -------------------------- | -------------- | --------- | --------- | ------------- |
-| Current development branch | `^0.17.0`      | `^19.2.5` | `^35.2.1` | ESM           |
+| Current development branch | `^0.17.2`      | `^19.2.5` | `^35.2.1` | ESM           |
 
 ## Installation
 
