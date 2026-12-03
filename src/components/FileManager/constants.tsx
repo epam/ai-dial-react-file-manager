@@ -80,6 +80,13 @@ export const compactBulkActionsToolbarWrapperClassName =
  */
 export const compactGridScrollInsetClassName = '[&_.ag-body-viewport]:pb-16';
 
+/*
+ * The floating bar is 64px tall and sits 16px above the card's bottom edge, so
+ * the grid keeps 80px below its last row for it to scroll clear of the bar.
+ */
+export const bulkActionsGridScrollInsetClassName =
+  '[&_.ag-body-viewport]:pb-20';
+
 export const actionsColumnButtonClassName =
   'opacity-0 pointer-events-none group-hover/grid-row:opacity-100 group-hover/grid-row:pointer-events-auto';
 
