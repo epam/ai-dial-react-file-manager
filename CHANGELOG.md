@@ -204,6 +204,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Bulk actions bar — overflow menu opens upwards when there is no room below**
+  — the "more" menu of the floating bar was limited to downward placements, so
+  near the bottom of the window it was squeezed into a scrollable sliver. It
+  now opens on whichever side has more room (usually above the bar), and the
+  grid keeps room below its last row so the floating bar no longer hides it.
 - **Row "more" menu buttons have an accessible name** — the grid's actions
   column button and the `DialFoldersTree` hover button were icon-only buttons
   with no name (axe `button-name`). `gridOptions.rowActionsLabel` and
