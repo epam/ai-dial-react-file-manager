@@ -3,6 +3,23 @@ import { describe, it, expect, vi } from 'vitest';
 import { useFlexibleActions } from '@/hooks/use-flexible-actions';
 import { DialFileManagerBulkActionsToolbar } from './FileManagerBulkActionsToolbar';
 
+const dropdownPlacements = vi.hoisted(() => ({
+  calls: [] as (string[] | undefined)[],
+}));
+
+vi.mock('@epam/ai-dial-ui-kit', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@epam/ai-dial-ui-kit')>();
+  const ActualDropdown = actual.Dropdown;
+
+  return {
+    ...actual,
+    Dropdown: (props: React.ComponentProps<typeof ActualDropdown>) => {
+      dropdownPlacements.calls.push(props.allowedPlacements);
+      return <ActualDropdown {...props} />;
+    },
+  };
+});
+
 vi.mock('@/hooks/use-is-mobile-screen', () => ({
   useIsMobileScreen: vi.fn(() => false),
 }));
@@ -85,6 +102,33 @@ describe('Dial UI Kit :: DialFileManagerBulkActionsToolbar', () => {
     expect(
       screen.getByRole('button', { name: 'Отменить выбор' }),
     ).toBeInTheDocument();
+  });
+
+  it('lets the overflow menu open above the bar when there is no room below', () => {
+    dropdownPlacements.calls.length = 0;
+    vi.mocked(useFlexibleActions).mockReturnValueOnce({
+      refs: {
+        containerRef: { current: null },
+        leftSectionRef: { current: null },
+        rightSectionRef: { current: null },
+        measureRef: { current: null },
+      },
+      visibleActions: actions.slice(0, 2),
+      hiddenActions: actions.slice(2),
+    });
+
+    render(
+      <DialFileManagerBulkActionsToolbar
+        getSelectionLabel={(count) => `${count} selected`}
+        onClearSelection={vi.fn()}
+        actions={actions}
+        selectedCount={3}
+      />,
+    );
+
+    expect(dropdownPlacements.calls[0]).toEqual(
+      expect.arrayContaining(['top-start', 'bottom-start']),
+    );
   });
 
   it('renders all action buttons', () => {

@@ -262,7 +262,7 @@ export const DialFileManagerBulkActionsToolbar: FC<
             {hiddenActions.length > 0 && (
               <Dropdown
                 items={hiddenActions}
-                allowedPlacements={['bottom', 'bottom-start']}
+                allowedPlacements={['bottom-start', 'top-start']}
               >
                 <GhostIconButton
                   className="h-[38px]"
