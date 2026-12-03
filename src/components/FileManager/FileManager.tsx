@@ -122,6 +122,7 @@ import {
 import {
   actionsColumnButtonClassName,
   AG_GRID_SELECTION_COLUMN_ID,
+  bulkActionsGridScrollInsetClassName,
   bulkActionsToolbarWrapperClassName,
   compactBulkActionsToolbarWrapperClassName,
   compactGridScrollInsetClassName,
@@ -1832,9 +1833,10 @@ export const DialFileManagerView: FC = () => {
   const dialGridClassName = mergeClasses(
     'min-h-[248px] overflow-auto md:min-h-[266px]',
     gridOptionsClassName,
-    isCompactView &&
-      isBulkActionsToolbarShown &&
-      compactGridScrollInsetClassName,
+    isBulkActionsToolbarShown &&
+      (isCompactView
+        ? compactGridScrollInsetClassName
+        : bulkActionsGridScrollInsetClassName),
   );
 
   const gridRegionClassName = useMemo(
