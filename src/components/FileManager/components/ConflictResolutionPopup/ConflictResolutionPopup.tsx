@@ -76,7 +76,8 @@ interface ConflictGridRow {
  * - Multiple files: Replace all / Duplicate all / Decide for each strategy with optional grid
  *
  * When "Decide for each" is selected, displays a grid with dropdown selectors for individual
- * file resolution (Replace/Duplicate/Cancel).
+ * file resolution (Replace/Duplicate/Cancel). A long list scrolls inside the grid, while the
+ * message, the strategy options, the column header and the footer stay in view.
  *
  * @example
  * ```tsx
@@ -337,8 +338,9 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
     openDropdownPath,
   ]);
 
-  // `RadioGroup` mounts an option's content only while it is selected, so the
-  // grid does not need its own guard on the active strategy.
+  // The grid is rendered under the radio group, not as an option's `content`:
+  // the group's option wrappers cannot take part in the popup body's flex
+  // layout, so a grid inside them could not scroll on its own.
   const multipleFilesRadioOptions: RadioGroupItem[] = useMemo(
     () => [
       {
@@ -352,28 +354,14 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
       {
         value: DialFileManagerConflictStrategies.DecideForEach,
         label: decideForEachLabel,
-        content: (
-          <Grid<ConflictGridRow>
-            columnDefs={columnDefs}
-            rowData={gridRows}
-            getRowId={(row) => row.id}
-            wrapCustomCellRenderers={false}
-            alternateOddRowColors={false}
-            additionalGridOptions={{
-              domLayout: 'autoHeight',
-            }}
-          />
-        ),
       },
     ],
-    [
-      replaceAllLabel,
-      duplicateAllLabel,
-      decideForEachLabel,
-      columnDefs,
-      gridRows,
-    ],
+    [replaceAllLabel, duplicateAllLabel, decideForEachLabel],
   );
+
+  const showDecisionsGrid =
+    !isSingleFile &&
+    strategy === DialFileManagerConflictStrategies.DecideForEach;
 
   const resetState = useCallback(() => {
     setSingleFileMode(DialFileManagerConflictActions.Replace);
@@ -438,9 +426,21 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
       open={open}
       onClose={handleClose}
       size={isSingleFile ? PopupSize.Sm : PopupSize.Md}
-      className={mergeClasses([!isSingleFile && 'w-[600px]'])}
+      className={mergeClasses([
+        !isSingleFile && 'w-[600px]',
+        // The grid fills the popup, which needs a definite height to flex into:
+        // it takes the whole overlay height (the popup base class sets
+        // `md:h-auto`, so the `md:` variant has to be overridden too).
+        showDecisionsGrid && 'h-full md:h-full',
+      ])}
       header={title}
       preventKeyboardOnOpen
+      // In grid mode the body is a non-scrolling flex column: the message and
+      // the strategy options stay pinned and only the grid scrolls its rows.
+      // Otherwise there is nothing to scroll, so the default body is kept.
+      bodyClassName={
+        showDecisionsGrid ? 'flex flex-col overflow-hidden' : undefined
+      }
       footer={
         <div className="flex justify-end gap-3 py-4 px-6 border-t border-tertiary">
           <NeutralButton onClick={handleClose} label={cancelLabel} />
@@ -448,31 +448,54 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
         </div>
       }
     >
-      <div className="px-6 py-4">
-        <p className="text-secondary mb-4 break-words">{displayMessage}</p>
+      <div className="flex min-h-0 grow flex-col px-6 py-4">
+        {/* Pinned part: never shrinks, so only the grid below gives up height. */}
+        <div className="shrink-0">
+          <p className="text-secondary mb-4 break-words">{displayMessage}</p>
 
-        {isSingleFile ? (
-          <RadioGroup
-            id="single-file-conflict"
-            ariaLabel={title}
-            items={singleFileRadioOptions}
-            value={singleFileMode}
-            onChange={(value) =>
-              setSingleFileMode(value as DialFileManagerConflictActions)
-            }
-          />
-        ) : (
-          <RadioGroup
-            id="multiple-files-conflict"
-            ariaLabel={title}
-            items={multipleFilesRadioOptions}
-            value={strategy}
-            onChange={(value) =>
-              setStrategy(value as DialFileManagerConflictStrategies)
-            }
-            // The grid is the width of the popup, not of the option's label.
-            contentClassName="ml-0"
-          />
+          {isSingleFile ? (
+            <RadioGroup
+              id="single-file-conflict"
+              ariaLabel={title}
+              items={singleFileRadioOptions}
+              value={singleFileMode}
+              onChange={(value) =>
+                setSingleFileMode(value as DialFileManagerConflictActions)
+              }
+            />
+          ) : (
+            <RadioGroup
+              id="multiple-files-conflict"
+              ariaLabel={title}
+              items={multipleFilesRadioOptions}
+              value={strategy}
+              onChange={(value) =>
+                setStrategy(value as DialFileManagerConflictStrategies)
+              }
+            />
+          )}
+        </div>
+
+        {showDecisionsGrid && (
+          /*
+           * The grid region takes all the height the popup has left. It is
+           * absolutely positioned inside because a percentage height cannot
+           * resolve against a flexed item.
+           */
+          <div
+            data-testid="conflict-resolution-grid"
+            className="relative mt-3 min-h-24 flex-1"
+          >
+            <div className="absolute inset-0">
+              <Grid<ConflictGridRow>
+                columnDefs={columnDefs}
+                rowData={gridRows}
+                getRowId={(row) => row.id}
+                wrapCustomCellRenderers={false}
+                alternateOddRowColors={false}
+              />
+            </div>
+          </div>
         )}
       </div>
     </Popup>

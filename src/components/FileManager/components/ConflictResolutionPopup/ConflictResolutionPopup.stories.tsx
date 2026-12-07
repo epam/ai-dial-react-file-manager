@@ -234,3 +234,19 @@ export const CustomMessage: Story = {
     message: 'These files already exist. What would you like to do?',
   },
 };
+
+/** Select "Decide for each": only the rows scroll, the rest of the popup stays in view. */
+export const ManyFilesConflict: Story = {
+  args: {
+    conflictingFiles: Array.from(
+      { length: 34 },
+      (_, i) =>
+        ({
+          id: String(i),
+          name: `Quarterly-report-${i + 1}.pdf`,
+          path: `/Documents/Quarterly-report-${i + 1}.pdf`,
+          nodeType: DialFileNodeType.ITEM,
+        }) as DialFile,
+    ),
+  },
+};
