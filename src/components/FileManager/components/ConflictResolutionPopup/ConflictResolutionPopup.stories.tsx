@@ -250,3 +250,21 @@ export const ManyFilesConflict: Story = {
     ),
   },
 };
+
+/** Same list on a short landscape viewport: the popup body scrolls so the grid stays reachable. */
+export const ManyFilesConflictShortViewport: Story = {
+  args: ManyFilesConflict.args,
+  parameters: {
+    viewport: {
+      options: {
+        shortLandscape: {
+          name: 'Short landscape',
+          styles: { width: '640px', height: '360px' },
+        },
+      },
+    },
+  },
+  globals: {
+    viewport: { value: 'shortLandscape', isRotated: false },
+  },
+};

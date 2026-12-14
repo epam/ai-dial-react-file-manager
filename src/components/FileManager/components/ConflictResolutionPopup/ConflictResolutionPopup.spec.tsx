@@ -236,7 +236,7 @@ describe('Dial UI Kit :: ConflictResolutionPopup', () => {
     expect(screen.getByText('folder')).toBeInTheDocument();
   });
 
-  it('multiple files: renders the grid beside the radio group, in its own flex region', () => {
+  it('multiple files: renders the grid outside the radio group', () => {
     render(
       <ConflictResolutionPopup
         open={true}
@@ -249,10 +249,9 @@ describe('Dial UI Kit :: ConflictResolutionPopup', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: /decide for each/i }));
 
-    const region = screen.getByTestId('conflict-resolution-grid');
-    expect(screen.getByRole('radiogroup')).not.toContainElement(region);
-    expect(region).toContainElement(screen.getByRole('grid'));
-    expect(region).toHaveClass('flex-1');
+    expect(screen.getByRole('radiogroup')).not.toContainElement(
+      screen.getByRole('grid'),
+    );
   });
 
   it('multiple files: calls onDecideForEach with decisions', () => {

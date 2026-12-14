@@ -59,6 +59,14 @@ export interface ConflictResolutionPopupProps {
   actionColumnLabel?: string;
 }
 
+/** Row and header heights of the decisions grid; the popup sizes the grid from them. */
+const GRID_ROW_HEIGHT = 40;
+const GRID_HEADER_HEIGHT = 40;
+const GRID_OPTIONS = {
+  rowHeight: GRID_ROW_HEIGHT,
+  headerHeight: GRID_HEADER_HEIGHT,
+};
+
 interface ConflictGridRow {
   id: string;
   name: string;
@@ -426,21 +434,14 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
       open={open}
       onClose={handleClose}
       size={isSingleFile ? PopupSize.Sm : PopupSize.Md}
-      className={mergeClasses([
-        !isSingleFile && 'w-[600px]',
-        // The grid fills the popup, which needs a definite height to flex into:
-        // it takes the whole overlay height (the popup base class sets
-        // `md:h-auto`, so the `md:` variant has to be overridden too).
-        showDecisionsGrid && 'h-full md:h-full',
-      ])}
+      className={mergeClasses([!isSingleFile && 'w-[600px]'])}
       header={title}
       preventKeyboardOnOpen
-      // In grid mode the body is a non-scrolling flex column: the message and
-      // the strategy options stay pinned and only the grid scrolls its rows.
-      // Otherwise there is nothing to scroll, so the default body is kept.
-      bodyClassName={
-        showDecisionsGrid ? 'flex flex-col overflow-hidden' : undefined
-      }
+      // In grid mode the body is a flex column: the message and the strategy
+      // options stay pinned and the grid gives up height first. The body keeps
+      // its default `overflow-auto`, so on a viewport too short even for the
+      // minimum grid it scrolls (as a whole) instead of clipping.
+      bodyClassName={showDecisionsGrid ? 'flex flex-col' : undefined}
       footer={
         <div className="flex justify-end gap-3 py-4 px-6 border-t border-tertiary">
           <NeutralButton onClick={handleClose} label={cancelLabel} />
@@ -448,7 +449,19 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
         </div>
       }
     >
-      <div className="flex min-h-0 grow flex-col px-6 py-4">
+      {/*
+       * `min-h-0` lets this wrapper shrink to the body, so the grid region
+       * below gives up height and scrolls its own rows. Without it the
+       * wrapper keeps the grid's full requested height and the whole body
+       * scrolls instead. The bottom gap in grid mode is the region's margin,
+       * because a shrunk wrapper's padding would not be kept on overflow.
+       */}
+      <div
+        className={mergeClasses([
+          'flex min-h-0 grow flex-col px-6 pt-4',
+          !showDecisionsGrid && 'pb-4',
+        ])}
+      >
         {/* Pinned part: never shrinks, so only the grid below gives up height. */}
         <div className="shrink-0">
           <p className="text-secondary mb-4 break-words">{displayMessage}</p>
@@ -478,19 +491,24 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
 
         {showDecisionsGrid && (
           /*
-           * The grid region takes all the height the popup has left. It is
-           * absolutely positioned inside because a percentage height cannot
-           * resolve against a flexed item.
+           * The region asks for the height of the header and all rows and
+           * shrinks down to `min-h-24` when the popup runs out of room, so a
+           * short list gives a compact popup and a long one scrolls its rows.
+           * The grid is absolutely positioned inside because a percentage
+           * height cannot resolve against a flexed item.
            */
           <div
-            data-testid="conflict-resolution-grid"
-            className="relative mt-3 min-h-24 flex-1"
+            className="relative mb-4 mt-3 min-h-24 shrink"
+            style={{
+              flexBasis: GRID_HEADER_HEIGHT + gridRows.length * GRID_ROW_HEIGHT,
+            }}
           >
             <div className="absolute inset-0">
               <Grid<ConflictGridRow>
                 columnDefs={columnDefs}
                 rowData={gridRows}
                 getRowId={(row) => row.id}
+                additionalGridOptions={GRID_OPTIONS}
                 wrapCustomCellRenderers={false}
                 alternateOddRowColors={false}
               />
