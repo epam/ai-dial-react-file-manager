@@ -346,9 +346,11 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
     openDropdownPath,
   ]);
 
-  // The grid is rendered under the radio group, not as an option's `content`:
-  // the group's option wrappers cannot take part in the popup body's flex
-  // layout, so a grid inside them could not scroll on its own.
+  /*
+   * The grid is rendered under the radio group, not as an option's `content`:
+   * the group's option wrappers cannot take part in the popup body's flex
+   * layout, so a grid inside them could not scroll on its own.
+   */
   const multipleFilesRadioOptions: RadioGroupItem[] = useMemo(
     () => [
       {
@@ -437,10 +439,12 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
       className={mergeClasses([!isSingleFile && 'w-[600px]'])}
       header={title}
       preventKeyboardOnOpen
-      // In grid mode the body is a flex column: the message and the strategy
-      // options stay pinned and the grid gives up height first. The body keeps
-      // its default `overflow-auto`, so on a viewport too short even for the
-      // minimum grid it scrolls (as a whole) instead of clipping.
+      /*
+       * In grid mode the body is a flex column: the message and the strategy
+       * options stay pinned and the grid gives up height first. The body keeps
+       * its default `overflow-auto`, so on a viewport too short even for the
+       * minimum grid it scrolls (as a whole) instead of clipping.
+       */
       bodyClassName={showDecisionsGrid ? 'flex flex-col' : undefined}
       footer={
         <div className="flex justify-end gap-3 py-4 px-6 border-t border-tertiary">

@@ -54,10 +54,12 @@ const renderGrid = async (names: string[]): Promise<GridApi> => {
   await waitFor(() => expect(api).toBeTruthy());
   await waitFor(() => expect(api!.getDisplayedRowCount()).toBe(names.length));
 
-  // Changing the column state starts AG Grid's column animation, which leaves a
-  // timer that fires after jsdom is torn down and fails the run with an
-  // unhandled `ReferenceError`. Sorting is asserted on the model, not on the
-  // animation, so turn the animation off.
+  /*
+   * Changing the column state starts AG Grid's column animation, which leaves a
+   * timer that fires after jsdom is torn down and fails the run with an
+   * unhandled `ReferenceError`. Sorting is asserted on the model, not on the
+   * animation, so turn the animation off.
+   */
   api!.setGridOption('suppressColumnMoveAnimation', true);
 
   return api!;
