@@ -1,5 +1,5 @@
 import { render, waitFor } from '@testing-library/react';
-import { describe, expect, test, afterAll } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import type { GridApi } from 'ag-grid-community';
 import { DialFileManager } from '../FileManager';
 import { DialFileNodeType, type DialFile } from '@/models/file';
@@ -16,9 +16,6 @@ const NAMES = [
 ];
 
 const ROOT_PATH = 'All files';
-
-/** Delay of the timer AG Grid sets when a column animation finishes. */
-const AG_GRID_FLUSH_MS = 200;
 
 const buildItems = (names: string[]): DialFile[] => [
   {
@@ -57,6 +54,12 @@ const renderGrid = async (names: string[]): Promise<GridApi> => {
   await waitFor(() => expect(api).toBeTruthy());
   await waitFor(() => expect(api!.getDisplayedRowCount()).toBe(names.length));
 
+  // Changing the column state starts AG Grid's column animation, which leaves a
+  // timer that fires after jsdom is torn down and fails the run with an
+  // unhandled `ReferenceError`. Sorting is asserted on the model, not on the
+  // animation, so turn the animation off.
+  api!.setGridOption('suppressColumnMoveAnimation', true);
+
   return api!;
 };
 
@@ -73,17 +76,6 @@ const sortedNames = (api: GridApi, sort: 'asc' | 'desc'): string[] => {
 };
 
 describe('Dial UI Kit :: FileManager name sorting', () => {
-  /*
-   * Changing the column state starts AG Grid's column animation, whose `flush`
-   * schedules a 200ms timer that still touches `document`. When the last test
-   * ends sooner than that, jsdom is torn down first and the timer throws an
-   * unhandled `ReferenceError`, failing the run although every test passed.
-   * Waiting a little longer than the timer lets it fire while jsdom is alive.
-   */
-  afterAll(async () => {
-    await new Promise((resolve) => setTimeout(resolve, AG_GRID_FLUSH_MS + 50));
-  });
-
   test('sorts names alphabetically without regard to letter case', async () => {
     const api = await renderGrid(NAMES);
 
