@@ -236,6 +236,24 @@ describe('Dial UI Kit :: ConflictResolutionPopup', () => {
     expect(screen.getByText('folder')).toBeInTheDocument();
   });
 
+  it('multiple files: renders the grid outside the radio group', () => {
+    render(
+      <ConflictResolutionPopup
+        open={true}
+        onClose={vi.fn()}
+        onReplace={vi.fn()}
+        onDuplicate={vi.fn()}
+        conflictingFiles={multipleFiles}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('radio', { name: /decide for each/i }));
+
+    expect(screen.getByRole('radiogroup')).not.toContainElement(
+      screen.getByRole('grid'),
+    );
+  });
+
   it('multiple files: calls onDecideForEach with decisions', () => {
     const onDecideForEach = vi.fn();
     render(
