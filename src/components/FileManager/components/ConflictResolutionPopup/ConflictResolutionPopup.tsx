@@ -59,6 +59,14 @@ export interface ConflictResolutionPopupProps {
   actionColumnLabel?: string;
 }
 
+/** Row and header heights of the decisions grid; the popup sizes the grid from them. */
+const GRID_ROW_HEIGHT = 40;
+const GRID_HEADER_HEIGHT = 40;
+const GRID_OPTIONS = {
+  rowHeight: GRID_ROW_HEIGHT,
+  headerHeight: GRID_HEADER_HEIGHT,
+};
+
 interface ConflictGridRow {
   id: string;
   name: string;
@@ -76,7 +84,8 @@ interface ConflictGridRow {
  * - Multiple files: Replace all / Duplicate all / Decide for each strategy with optional grid
  *
  * When "Decide for each" is selected, displays a grid with dropdown selectors for individual
- * file resolution (Replace/Duplicate/Cancel).
+ * file resolution (Replace/Duplicate/Cancel). A long list scrolls inside the grid, while the
+ * message, the strategy options, the column header and the footer stay in view.
  *
  * @example
  * ```tsx
@@ -337,8 +346,11 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
     openDropdownPath,
   ]);
 
-  // `RadioGroup` mounts an option's content only while it is selected, so the
-  // grid does not need its own guard on the active strategy.
+  /*
+   * The grid is rendered under the radio group, not as an option's `content`:
+   * the group's option wrappers cannot take part in the popup body's flex
+   * layout, so a grid inside them could not scroll on its own.
+   */
   const multipleFilesRadioOptions: RadioGroupItem[] = useMemo(
     () => [
       {
@@ -352,28 +364,14 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
       {
         value: DialFileManagerConflictStrategies.DecideForEach,
         label: decideForEachLabel,
-        content: (
-          <Grid<ConflictGridRow>
-            columnDefs={columnDefs}
-            rowData={gridRows}
-            getRowId={(row) => row.id}
-            wrapCustomCellRenderers={false}
-            alternateOddRowColors={false}
-            additionalGridOptions={{
-              domLayout: 'autoHeight',
-            }}
-          />
-        ),
       },
     ],
-    [
-      replaceAllLabel,
-      duplicateAllLabel,
-      decideForEachLabel,
-      columnDefs,
-      gridRows,
-    ],
+    [replaceAllLabel, duplicateAllLabel, decideForEachLabel],
   );
+
+  const showDecisionsGrid =
+    !isSingleFile &&
+    strategy === DialFileManagerConflictStrategies.DecideForEach;
 
   const resetState = useCallback(() => {
     setSingleFileMode(DialFileManagerConflictActions.Replace);
@@ -441,6 +439,13 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
       className={mergeClasses([!isSingleFile && 'w-[600px]'])}
       header={title}
       preventKeyboardOnOpen
+      /*
+       * In grid mode the body is a flex column: the message and the strategy
+       * options stay pinned and the grid gives up height first. The body keeps
+       * its default `overflow-auto`, so on a viewport too short even for the
+       * minimum grid it scrolls (as a whole) instead of clipping.
+       */
+      bodyClassName={showDecisionsGrid ? 'flex flex-col' : undefined}
       footer={
         <div className="flex justify-end gap-3 py-4 px-6 border-t border-tertiary">
           <NeutralButton onClick={handleClose} label={cancelLabel} />
@@ -448,31 +453,71 @@ export const ConflictResolutionPopup: FC<ConflictResolutionPopupProps> = ({
         </div>
       }
     >
-      <div className="px-6 py-4">
-        <p className="text-secondary mb-4 break-words">{displayMessage}</p>
+      {/*
+       * `min-h-0` lets this wrapper shrink to the body, so the grid region
+       * below gives up height and scrolls its own rows. Without it the
+       * wrapper keeps the grid's full requested height and the whole body
+       * scrolls instead. The bottom gap in grid mode is the region's margin,
+       * because a shrunk wrapper's padding would not be kept on overflow.
+       */}
+      <div
+        className={mergeClasses([
+          'flex min-h-0 grow flex-col px-6 pt-4',
+          !showDecisionsGrid && 'pb-4',
+        ])}
+      >
+        {/* Pinned part: never shrinks, so only the grid below gives up height. */}
+        <div className="shrink-0">
+          <p className="text-secondary mb-4 break-words">{displayMessage}</p>
 
-        {isSingleFile ? (
-          <RadioGroup
-            id="single-file-conflict"
-            ariaLabel={title}
-            items={singleFileRadioOptions}
-            value={singleFileMode}
-            onChange={(value) =>
-              setSingleFileMode(value as DialFileManagerConflictActions)
-            }
-          />
-        ) : (
-          <RadioGroup
-            id="multiple-files-conflict"
-            ariaLabel={title}
-            items={multipleFilesRadioOptions}
-            value={strategy}
-            onChange={(value) =>
-              setStrategy(value as DialFileManagerConflictStrategies)
-            }
-            // The grid is the width of the popup, not of the option's label.
-            contentClassName="ml-0"
-          />
+          {isSingleFile ? (
+            <RadioGroup
+              id="single-file-conflict"
+              ariaLabel={title}
+              items={singleFileRadioOptions}
+              value={singleFileMode}
+              onChange={(value) =>
+                setSingleFileMode(value as DialFileManagerConflictActions)
+              }
+            />
+          ) : (
+            <RadioGroup
+              id="multiple-files-conflict"
+              ariaLabel={title}
+              items={multipleFilesRadioOptions}
+              value={strategy}
+              onChange={(value) =>
+                setStrategy(value as DialFileManagerConflictStrategies)
+              }
+            />
+          )}
+        </div>
+
+        {showDecisionsGrid && (
+          /*
+           * The region asks for the height of the header and all rows and
+           * shrinks down to `min-h-24` when the popup runs out of room, so a
+           * short list gives a compact popup and a long one scrolls its rows.
+           * The grid is absolutely positioned inside because a percentage
+           * height cannot resolve against a flexed item.
+           */
+          <div
+            className="relative mb-4 mt-3 min-h-24 shrink"
+            style={{
+              flexBasis: GRID_HEADER_HEIGHT + gridRows.length * GRID_ROW_HEIGHT,
+            }}
+          >
+            <div className="absolute inset-0">
+              <Grid<ConflictGridRow>
+                columnDefs={columnDefs}
+                rowData={gridRows}
+                getRowId={(row) => row.id}
+                additionalGridOptions={GRID_OPTIONS}
+                wrapCustomCellRenderers={false}
+                alternateOddRowColors={false}
+              />
+            </div>
+          </div>
         )}
       </div>
     </Popup>

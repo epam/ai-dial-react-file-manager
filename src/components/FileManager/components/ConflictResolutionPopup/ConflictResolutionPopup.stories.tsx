@@ -234,3 +234,37 @@ export const CustomMessage: Story = {
     message: 'These files already exist. What would you like to do?',
   },
 };
+
+/** Select "Decide for each": only the rows scroll, the rest of the popup stays in view. */
+export const ManyFilesConflict: Story = {
+  args: {
+    conflictingFiles: Array.from(
+      { length: 34 },
+      (_, i) =>
+        ({
+          id: String(i),
+          name: `Quarterly-report-${i + 1}.pdf`,
+          path: `/Documents/Quarterly-report-${i + 1}.pdf`,
+          nodeType: DialFileNodeType.ITEM,
+        }) as DialFile,
+    ),
+  },
+};
+
+/** Same list on a short landscape viewport: the popup body scrolls so the grid stays reachable. */
+export const ManyFilesConflictShortViewport: Story = {
+  args: ManyFilesConflict.args,
+  parameters: {
+    viewport: {
+      options: {
+        shortLandscape: {
+          name: 'Short landscape',
+          styles: { width: '640px', height: '360px' },
+        },
+      },
+    },
+  },
+  globals: {
+    viewport: { value: 'shortLandscape', isRotated: false },
+  },
+};
