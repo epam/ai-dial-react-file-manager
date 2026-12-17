@@ -60,6 +60,7 @@ export interface DialFoldersTreeProps {
   renamedPath?: string;
   createdFolderPath?: string | null;
   showFiles?: boolean;
+  hideRootsIcon?: boolean;
   rootItemPath?: string;
   rootItemLabel?: string;
   emptyStateTitle?: string;
@@ -359,6 +360,7 @@ const collectVisibleRows = (
 export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
   items,
   showFiles = false,
+  hideRootsIcon = false,
   expandedPaths: externalExpandedPaths,
   loadingPaths = EMPTY_PATHS as Set<string>,
   loadedPaths = EMPTY_PATHS as Set<string>,
@@ -756,7 +758,9 @@ export const DialFoldersTree: FC<DialFoldersTreeProps> = ({
         muted={isDisabled}
         hideTooltip={isDisabled}
         shared={isSharedByMe}
-        icon={getItemIcon?.(node)}
+        icon={
+          hideRootsIcon && level === 0 && isFolder ? <></> : getItemIcon?.(node)
+        }
         sharedIndicatorClassName={mergeClasses(
           'group-hover/item:bg-control-accent-alpha-hover-subtle',
           isSelected && 'bg-control-accent-alpha-active-subtle',

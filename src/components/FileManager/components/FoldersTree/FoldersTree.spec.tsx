@@ -340,6 +340,51 @@ describe('Dial UI Kit :: DialFoldersTree', () => {
     ).toBeInTheDocument();
   });
 
+  test.each([false, true])(
+    'hides only top-level folder icons when virtualized is %s',
+    (virtualized) => {
+      const items = [
+        ...mockItems,
+        {
+          name: 'Other root',
+          path: '/other',
+          nodeType: DialFileNodeType.FOLDER,
+          folderId: '4',
+        },
+        {
+          name: 'Root file',
+          path: '/file',
+          nodeType: DialFileNodeType.ITEM,
+          folderId: '5',
+        },
+      ];
+      const { rerender } = render(
+        <DialFoldersTree
+          items={items}
+          showFiles
+          expandedPaths={new Set(['/root'])}
+          hideRootsIcon
+          virtualized={virtualized}
+          getItemIcon={(item) => <svg data-testid={`icon-${item.name}`} />}
+        />,
+      );
+
+      expect(screen.queryByTestId('icon-Root')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('icon-Other root')).not.toBeInTheDocument();
+      expect(screen.getByTestId('icon-Subfolder')).toBeInTheDocument();
+      expect(screen.getByTestId('icon-Root file')).toBeInTheDocument();
+
+      rerender(
+        <DialFoldersTree items={items} showFiles virtualized={virtualized} />,
+      );
+      expect(
+        screen
+          .getByRole('treeitem', { name: 'Root' })
+          .querySelector('.dial-kit-file-name svg'),
+      ).toBeInTheDocument();
+    },
+  );
+
   describe('tree semantics and keyboard', () => {
     const allExpanded = new Set(['/root', '/root/Subfolder']);
 

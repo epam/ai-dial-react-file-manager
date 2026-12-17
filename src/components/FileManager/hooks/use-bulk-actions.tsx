@@ -117,6 +117,7 @@ export const useBulkActions = ({
     }
 
     if (actionLabels[DialFileManagerActions.Copy] && !hasAnyRestrictedSymbols) {
+      const copyRestriction = getRestriction(DialFileManagerActions.Copy);
       actions.push({
         key: DialFileManagerActions.Copy,
         label: actionLabels[DialFileManagerActions.Copy],
@@ -127,6 +128,8 @@ export const useBulkActions = ({
             height={FILE_MANAGER_ICON_PROPS.size}
           />
         ),
+        disabled: !!copyRestriction,
+        tooltip: copyRestriction,
         onClick: () => onCopy(selectedFilesArray),
       });
     }

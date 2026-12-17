@@ -19,6 +19,7 @@ import {
 } from './hooks/use-file-manager-columns';
 import type { FileManagerGridRow } from './FileManagerContext';
 import {
+  DialFileManagerActions,
   DialFileManagerTabs,
   FileManagerColumnKey,
   FileUploadValidationErrorReason,
@@ -3006,6 +3007,23 @@ describe('DialFileManager — upload rejection', () => {
 describe('DialFileManager — custom item icons', () => {
   const marker = (text: string) => <span data-icon={text} />;
 
+  test('passes hideRootsIcon through treeOptions', () => {
+    renderWithinSizedShell(
+      <DialFileManager
+        items={itemsMock}
+        treeOptions={{
+          hideRootsIcon: true,
+          expandedPaths: new Set(['All files']),
+        }}
+      />,
+    );
+
+    const root = screen.getByRole('treeitem', { name: 'All files' });
+    const child = screen.getByRole('treeitem', { name: 'Design' });
+    expect(root.querySelector('.dial-kit-file-name svg')).toBeNull();
+    expect(child.querySelector('.dial-kit-file-name svg')).toBeInTheDocument();
+  });
+
   test('draws the tree icon returned through treeOptions', async () => {
     renderWithinSizedShell(
       <DialFileManager
@@ -3105,6 +3123,36 @@ describe('DialFileManager onDestinationRequest', () => {
     );
     await userEvent.click(await screen.findByRole('menuitem', { name }));
   };
+
+  test('disables Copy in the tree menu when the item is restricted', async () => {
+    const onDestinationRequest = vi.fn();
+    renderWithinSizedShell(
+      <DialFileManager
+        items={itemsMock}
+        path={'All files'}
+        treeOptions={{
+          expandedPaths: new Set(['All files']),
+          actionLabels: { copy: 'Copy to', move: 'Move to' },
+        }}
+        getItemActionRestriction={(_file, action) =>
+          action === DialFileManagerActions.Copy ? 'Cannot copy' : undefined
+        }
+        onDestinationRequest={onDestinationRequest}
+      />,
+    );
+
+    const row = screen.getByRole('treeitem', { name: 'Design' });
+    await userEvent.click(
+      within(row).getByRole('button', { name: 'More actions' }),
+    );
+    const copy = await screen.findByRole('menuitem', { name: 'Copy to' });
+    expect(copy).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByRole('menuitem', { name: 'Move to' }),
+    ).not.toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(copy);
+    expect(onDestinationRequest).not.toHaveBeenCalled();
+  });
 
   test('raises a copy request with the selected items and their folder', async () => {
     const onDestinationRequest = vi.fn();
