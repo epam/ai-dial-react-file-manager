@@ -200,6 +200,9 @@ export const useGridContextMenu = ({
               className="text-secondary"
             />
           ),
+          ...getRestrictedItemProps(
+            getItemActionRestriction?.(file, DialFileManagerActions.Copy),
+          ),
           onClick: () => onCopy(file),
         });
       }

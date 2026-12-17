@@ -674,11 +674,34 @@ describe('Dial UI Kit :: useBulkActions :: action restrictions', () => {
     expect(download?.tooltip).toBe('Unit folder');
   });
 
+  test('disables Copy when any selected item is restricted', () => {
+    const actions = renderActions((file, action) =>
+      file.path === noPermissionsFile.path &&
+      action === DialFileManagerActions.Copy
+        ? 'Cannot copy'
+        : undefined,
+    );
+
+    const copy = actions.find(
+      (action) => action.key === DialFileManagerActions.Copy,
+    );
+    expect(copy?.disabled).toBe(true);
+    expect(copy?.tooltip).toBe('Cannot copy');
+    expect(
+      actions.find((action) => action.key === DialFileManagerActions.Move)
+        ?.disabled,
+    ).toBe(false);
+  });
+
   test('keeps Move and Delete enabled when nothing is restricted', () => {
     const actions = renderActions(() => undefined);
 
     const move = actions.find((a) => a.key === DialFileManagerActions.Move);
     expect(move?.disabled).toBe(false);
     expect(move?.tooltip).toBeUndefined();
+    expect(
+      actions.find((action) => action.key === DialFileManagerActions.Copy)
+        ?.disabled,
+    ).toBe(false);
   });
 });

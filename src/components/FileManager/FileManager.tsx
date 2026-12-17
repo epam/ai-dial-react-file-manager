@@ -539,7 +539,7 @@ export interface DialFileManagerProps {
   isRenameFileAvailable?: boolean;
   isDuplicateFolderAvailable?: boolean;
   /**
-   * Blocks Move, Download, Rename and Delete per item: return the reason to disable the
+   * Blocks Copy, Move, Download, Rename and Delete per item: return the reason to disable the
    * action for `file` (context menus, tree menu and bulk toolbar), or
    * `undefined` to leave it available.
    */
@@ -1150,6 +1150,9 @@ export const DialFileManagerView: FC = () => {
                 height={FILE_MANAGER_ICON_PROPS.size}
                 className="text-secondary"
               />
+            ),
+            ...getRestrictedItemProps(
+              getItemActionRestriction?.(file, DialFileManagerActions.Copy),
             ),
             onClick: () => {
               handleSetCopiedFiles([file]);

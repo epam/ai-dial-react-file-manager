@@ -1152,6 +1152,18 @@ describe('Dial UI Kit :: useGridContextMenu :: action restrictions', () => {
     expect(items.some((item) => item.disabled)).toBe(false);
   });
 
+  test('disables Copy with its restriction reason', () => {
+    const items = renderMenu((_file, action) =>
+      action === DialFileManagerActions.Copy ? 'Cannot copy' : undefined,
+    )(testFolder);
+    const copy = items.find((item) => item.key === DialFileManagerActions.Copy);
+    expect(copy?.disabled).toBe(true);
+    expect(copy?.interactiveTooltip?.content).toBe('Cannot copy');
+    expect(
+      items.find((item) => item.key === DialFileManagerActions.Move)?.disabled,
+    ).toBeUndefined();
+  });
+
   test('asks about the file it builds the menu for', () => {
     const restriction = vi.fn(() => undefined);
 

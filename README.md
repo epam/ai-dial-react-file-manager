@@ -102,6 +102,10 @@ The grid, the folders tree and the file info popup show skeletons while they loa
 
 By default the folders tree renders every expanded row, so its renders slow down as more folders are open. Set `treeOptions.virtualized` (or `virtualized` on `DialFoldersTree`) to render only the rows in view: `true` keeps 10 extra rows on each side, `{ overscan }` sets that number. It is off by default, and nothing changes for a host that does not set it.
 
+Set `treeOptions.hideRootsIcon` (or `hideRootsIcon` on `DialFoldersTree`) to hide icons on top-level folders while retaining child icons. The option also hides custom root icons supplied by `getItemIcon`.
+
+Use `getItemActionRestriction` to disable Copy, Move, Download, Rename, or Delete for individual items. Return a reason to show it on the disabled action; bulk actions are disabled if any selected item is restricted.
+
 In this mode the rows form one flat list of 32 px rows, 4 px apart, in the tree's own scroll container. A folder loading its children shows that on its own row, without placeholder rows under it. The first-load skeleton of the top level renders as usual, and rows are windowed once it is gone. Keyboard navigation scrolls the target row into view, and Tab still reaches the tree when its tabbable row is scrolled away.
 
 ### Copy and Move destination

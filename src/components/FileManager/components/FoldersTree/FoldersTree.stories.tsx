@@ -334,6 +334,14 @@ export const WithExpandedFolders: Story = {
   },
 };
 
+export const HiddenRootIcons: Story = {
+  args: {
+    items: mockFolders,
+    expandedPaths: new Set(['/root']),
+    hideRootsIcon: true,
+  },
+};
+
 const manyFolders: DialFile[] = [
   {
     name: 'Root',
